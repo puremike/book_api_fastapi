@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres
+    container_name: booklyDB
+    ports:
+      - '5442:5432'
+    restart: always
+    environment:
+      POSTGRES_DB: booklyDB
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: ChangeMeInProd
+    volumes:
+      - booklyDB-pg-data:/var/lib/postgresql/18/docker
+
+volumes:
+  booklyDB-pg-data:
