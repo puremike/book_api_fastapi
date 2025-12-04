@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 import uuid
 from sqlmodel import SQLModel, Field, Column  # type: ignore
 import sqlalchemy.dialects.postgresql as pg
@@ -15,17 +15,18 @@ class Book(SQLModel, table=True):
     page_count: int
     language: str
     created_at: datetime = Field(
-        sa_column=Column(pg.TIMESTAMP, nullable=False, default=datetime.utcnow)  # type: ignore
+        sa_column=Column(
+            pg.TIMESTAMP, nullable=False, default=lambda: datetime.now(timezone.utc)
+        )
     )
     updated_at: datetime = Field(
         sa_column=Column(
             pg.TIMESTAMP,
             nullable=False,
-            default=datetime.utcnow,  # type: ignore
-            onupdate=datetime.utcnow,  # type: ignore
+            default=lambda: datetime.now(timezone.utc),
+            onupdate=lambda: datetime.now(timezone.utc),
         )
     )
 
-
-def __repr__(self: str):
-    return f"<Book {self.title}>"
+    def __repr__(self) -> str:
+        return f"<Book {self.title}>"
