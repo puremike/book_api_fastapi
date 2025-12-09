@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 import uuid
-from sqlmodel import SQLModel, Field, Column  # type: ignore
+from sqlmodel import DateTime, SQLModel, Field, Column  # type: ignore
 import sqlalchemy.dialects.postgresql as pg
 
 
@@ -16,14 +16,16 @@ class Book(SQLModel, table=True):
     language: str
     created_at: datetime = Field(
         sa_column=Column(
-            pg.TIMESTAMP, nullable=False, default=lambda: datetime.now(timezone.utc)
+            DateTime(timezone=True),
+            default=lambda: datetime.now(timezone.utc),
+            nullable=False,
         )
     )
     updated_at: datetime = Field(
         sa_column=Column(
-            pg.TIMESTAMP,
-            nullable=False,
+            DateTime(timezone=True),
             default=lambda: datetime.now(timezone.utc),
+            nullable=False,
             onupdate=lambda: datetime.now(timezone.utc),
         )
     )
