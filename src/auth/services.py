@@ -1,7 +1,7 @@
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
-from src.auth.models import User
+from src.db.models import User
 from src.auth.schemas import UserCreateModel
 from src.auth.utils import generate_hash_passwd
 
@@ -31,6 +31,7 @@ class UserService:
 
         new_user = User(**user_create_dict)
         new_user.password_hash = generate_hash_passwd(user_create_dict["password"])
+        new_user.role = "user"
 
         session.add(new_user)
         await session.commit()

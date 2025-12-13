@@ -5,7 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # from src.books.books import books
 from src.auth.dependencies import access_bearer_token  # type: ignore
-from src.books.schemas import BookRead, BookUpdateModel, BookCreateModel
+from src.books.schemas import (
+    BookRead,
+    BookReviewsReadModel,
+    BookUpdateModel,
+    BookCreateModel,
+)
 from src.db.main import get_session
 from src.books.service import BookService
 from src.config import api_version
@@ -36,7 +41,8 @@ async def create_book(
     session: AsyncSession = Depends(get_session),
     token_data: dict[str, Any] = Depends(access_bearer_token),
 ) -> BookRead:
-    book = await book_service.create_book(book_data, session)
+    user_id: uuid.UUID = token_data["user"]["user_id"]
+    book = await book_service.create_book(book_data, user_id, session)
     if book is None:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -45,17 +51,53 @@ async def create_book(
     return BookRead.model_validate(book)
 
 
-@book_router.get("/{book_id}", response_model=BookRead, status_code=status.HTTP_200_OK)
+@book_router.get(
+    "/{book_id}", response_model=BookReviewsReadModel, status_code=status.HTTP_200_OK
+)
 async def get_book(
     book_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
     token_data: dict[str, Any] = Depends(access_bearer_token),
-) -> BookRead:
+) -> BookReviewsReadModel:
     book = await book_service.get_book(book_id, session)
     if book is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"message": f"Book with ID {book_id} not found"},
+        )
+    return BookReviewsReadModel.model_validate(book)
+
+
+@book_router.get("/user/me", response_model=BookRead, status_code=status.HTTP_200_OK)
+async def get_me_books(
+    session: AsyncSession = Depends(get_session),
+    token_data: dict[str, Any] = Depends(access_bearer_token),
+) -> BookRead:
+    user_id: uuid.UUID = token_data["user"]["user_id"]
+    book = await book_service.get_user_books(user_id, session)
+    if book is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": f"Book with UserID {user_id} not found"},
+        )
+    return BookRead.model_validate(book)
+
+
+@book_router.get(
+    "/user/{user_id}",
+    response_model=BookRead,
+    status_code=status.HTTP_200_OK,
+)
+async def get_user_books(
+    user_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    token_data: dict[str, Any] = Depends(access_bearer_token),
+) -> BookRead:
+    book = await book_service.get_user_books(user_id, session)
+    if book is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": f"Book with UserID {user_id} not found"},
         )
     return BookRead.model_validate(book)
 

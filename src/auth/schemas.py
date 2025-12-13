@@ -3,6 +3,9 @@ from typing import Any
 import uuid
 from pydantic import BaseModel, Field, EmailStr, ConfigDict
 
+from src.books.schemas import BookRead
+from src.reviews.schemas import ReviewReadModel
+
 
 class UserCreateModel(BaseModel):
     first_name: str = Field(max_length=36)
@@ -23,6 +26,11 @@ class UserReadModel(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class UserReadBooksModel(UserReadModel):
+    book: list["BookRead"]
+    reviews: list["ReviewReadModel"]
 
 
 class UserLoginModel(BaseModel):

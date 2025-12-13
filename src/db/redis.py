@@ -14,7 +14,7 @@ token_blocklist: Redis = aioredis.from_url(  # type: ignore
 # )
 
 
-jti_expiration_seconds = 1800
+jti_expiration_seconds = 3600
 
 
 async def add_jti_to_blocklist(jti: str) -> None:

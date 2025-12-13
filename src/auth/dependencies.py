@@ -3,9 +3,14 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
+from sqlalchemy.ext.asyncio import AsyncSession
+from src.db.models import User
+from src.auth.services import UserService
 from src.auth.utils import decode_access_token
+from src.db.main import get_session
 from src.db.redis import is_jti_in_blocklist
 
+user_service = UserService()
 security = HTTPBearer()
 
 
@@ -22,8 +27,8 @@ async def access_bearer_token(
 
     try:
         payload: dict[str, Any] = decode_access_token(token)
-        jti = payload["jti"]
-        if not jti or await is_jti_in_blocklist(jti):
+        jti = payload.get("jti")
+        if jti is None or await is_jti_in_blocklist(jti):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail={
@@ -57,3 +62,38 @@ async def access_bearer_token(
         )
 
     return payload
+
+
+async def refresh_bearer_token(
+    token_data: HTTPAuthorizationCredentials = Depends(security),
+) -> dict[str, Any]:
+    return await access_bearer_token(token_data, refresh=True)
+
+
+async def get_current_user(
+    token_data: dict[str, Any] = Depends(access_bearer_token),
+    session: AsyncSession = Depends(get_session),
+) -> User:
+    user_email: str = token_data["user"]["email"]
+
+    user = await user_service.get_user_by_email(user_email, session)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "User not found"},
+        )
+
+    return user
+
+
+class RoleChecker:
+    def __init__(self, allowed_roles: list[str]) -> None:
+        self.allowed_roles = allowed_roles
+
+    def __call__(self, current_user: User = Depends(get_current_user)) -> Any:
+        if current_user.role not in self.allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"message": "Operation not permitted for your role"},
+            )
+        return True

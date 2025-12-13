@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import desc, select
 
 from src.books.schemas import BookCreateModel, BookUpdateModel
-from src.books.models import Book
+from src.db.models import Book
 
 
 class BookService:
@@ -14,16 +14,26 @@ class BookService:
         result = await session.execute(statement)
         return result.scalars().all()
 
+    async def get_user_books(
+        self, user_id: uuid.UUID, session: AsyncSession
+    ) -> Book | None:
+        statement = (
+            select(Book).where(Book.user_id == user_id).order_by(desc(Book.created_at))
+        )
+        result = await session.execute(statement)
+        return result.scalars().first()
+
     async def get_book(self, book_id: uuid.UUID, session: AsyncSession) -> Book | None:
         statement = select(Book).where(Book.id == book_id)
         result = await session.execute(statement)
         return result.scalars().first()
 
     async def create_book(
-        self, book_data: BookCreateModel, session: AsyncSession
+        self, book_data: BookCreateModel, user_id: uuid.UUID, session: AsyncSession
     ) -> Book | None:
         book_create_dict = book_data.model_dump()
         new_book = Book(**book_create_dict)
+        new_book.user_id = user_id
 
         session.add(new_book)
         await session.commit()

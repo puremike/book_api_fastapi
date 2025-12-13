@@ -2,13 +2,19 @@ from datetime import datetime, timedelta
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.auth.dependencies import access_bearer_token, security
+from src.auth.dependencies import (
+    RoleChecker,
+    access_bearer_token,
+    get_current_user,
+    refresh_bearer_token,
+)
+from src.db.models import User
 from src.auth.schemas import (
     UserCreateModel,
     UserLoginModel,
     UserLoginResponseModel,
+    UserReadBooksModel,
     UserReadModel,
 )
 from src.auth.services import UserService
@@ -17,8 +23,11 @@ from src.config import api_version, Config
 from src.db.main import get_session
 from src.db.redis import add_jti_to_blocklist
 
-
-auth_router = APIRouter(prefix=f"/api/{api_version}/auth", tags=["auth"])
+auth_router = APIRouter(
+    prefix=f"/api/{api_version}/auth",
+    tags=["auth"],
+)
+role_checker = RoleChecker([""])
 user_service = UserService()
 
 
@@ -73,6 +82,7 @@ async def login_user(
             "user_id": str(user.id),
             "email": user.email,
             "username": user.username,
+            "role": user.role,
         },
         expires_delta=timedelta(minutes=Config.ACCESS_TOKEN_EXPIRE_MINUTES),
     )
@@ -82,6 +92,7 @@ async def login_user(
             "user_id": str(user.id),
             "email": user.email,
             "username": user.username,
+            "role": user.role,
         },
         expires_delta=timedelta(days=Config.REFRESH_TOKEN_EXPIRE_DAYS),
         refresh=True,
@@ -97,12 +108,6 @@ async def login_user(
             "username": user.username,
         },
     )
-
-
-async def refresh_bearer_token(
-    token_data: HTTPAuthorizationCredentials = Depends(security),
-) -> dict[str, Any]:
-    return await access_bearer_token(token_data, refresh=True)
 
 
 @auth_router.get("/refresh_token", status_code=status.HTTP_200_OK)
@@ -133,24 +138,11 @@ async def revoke_token(
     return JSONResponse(content={"message": "Logout successful"})
 
 
-async def get_current_user(
-    token_data: dict[str, Any] = Depends(access_bearer_token),
-    session: AsyncSession = Depends(get_session),
-) -> UserReadModel:
-    user_email: str = token_data["user"]["email"]
-
-    user = await user_service.get_user_by_email(user_email, session)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"message": "User not found"},
-        )
-
-    return UserReadModel.model_validate(user)
-
-
-@auth_router.get("/me", response_model=UserReadModel, status_code=status.HTTP_200_OK)
+@auth_router.get(
+    "/me", response_model=UserReadBooksModel, status_code=status.HTTP_200_OK
+)
 async def me_user(
-    user: UserReadModel = Depends(get_current_user),
-) -> UserReadModel:
-    return user
+    user: User = Depends(get_current_user),
+    _: bool = Depends(RoleChecker(["user"])),
+) -> UserReadBooksModel:
+    return UserReadBooksModel.model_validate(user)
