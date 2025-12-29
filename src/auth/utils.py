@@ -5,7 +5,7 @@ import uuid
 import jwt
 from passlib.context import CryptContext
 from src.config import Config
-
+from itsdangerous import URLSafeSerializer
 
 passwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
@@ -51,3 +51,19 @@ def decode_access_token(token: str) -> dict[str, Any]:
     except jwt.PyJWTError as e:
         logging.exception(f"Token decoding error: {e}")
         return {}
+
+
+serializer = URLSafeSerializer(secret_key=Config.JWT_SECRET, salt="email-verification")
+
+
+def create_safe_token(data: dict[str, Any]) -> str:
+    token = serializer.dumps(data)
+    return token
+
+
+def decode_safe_token(token: str) -> Any:
+    try:
+        token_data = serializer.loads(token)
+        return token_data
+    except Exception as e:
+        logging.error(e)

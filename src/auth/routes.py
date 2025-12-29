@@ -11,17 +11,23 @@ from src.auth.dependencies import (
 )
 from src.db.models import User
 from src.auth.schemas import (
+    EmailModel,
     UserCreateModel,
     UserLoginModel,
     UserLoginResponseModel,
     UserReadBooksModel,
-    UserReadModel,
 )
 from src.auth.services import UserService
-from src.auth.utils import create_access_token, verify_hashed_passwd
+from src.auth.utils import (
+    create_access_token,
+    create_safe_token,
+    decode_safe_token,
+    verify_hashed_passwd,
+)
 from src.config import api_version, Config
 from src.db.main import get_session
 from src.db.redis import add_jti_to_blocklist
+from src.mail import create_message, mail
 
 auth_router = APIRouter(
     prefix=f"/api/{api_version}/auth",
@@ -31,12 +37,32 @@ role_checker = RoleChecker([""])
 user_service = UserService()
 
 
+@auth_router.post("/send_email", status_code=status.HTTP_201_CREATED)
+async def send_email(emails: EmailModel):
+    e_mails = emails.addresses
+
+    html_body = """
+    <h1>This is a test email from Book API</h1>
+    <p>If you received this email, the email sending functionality is working correctly.</p>
+    """
+
+    message = create_message(
+        recipients=e_mails,
+        subject="Test Email",
+        body=html_body,
+    )
+
+    await mail.send_message(message)
+
+    return JSONResponse(content={"message": "Emails sent successfully"})
+
+
 @auth_router.post(
-    "/signup", response_model=UserReadModel, status_code=status.HTTP_201_CREATED
+    "/signup", response_model=dict[str, Any], status_code=status.HTTP_201_CREATED
 )
 async def create_user(
     user_data: UserCreateModel, session: AsyncSession = Depends(get_session)
-) -> UserReadModel:
+) -> dict[str, Any]:
     user_exist = await user_service.user_exists(user_data.email, session)
     if user_exist:
         raise HTTPException(
@@ -51,7 +77,48 @@ async def create_user(
             detail={"message": "problem creating user"},
         )
 
-    return UserReadModel.model_validate(new_user)
+    token = create_safe_token({"email": user_data.email})
+
+    link = f"http://{Config.DOMAIN}/api/{api_version}/auth/verify/{token}"
+    html_message = f"""
+        <h1>Verify your email</h1>
+        <p>Please click this <a href="{link}">link<a/> to verify email</p>
+    """
+
+    message = create_message(
+        recipients=[user_data.email],  # type: ignore
+        subject="Verify Email Address",
+        body=html_message,
+    )
+
+    await mail.send_message(message)
+
+    return {
+        "message": "Account Created Successfully! Check Email Address to Verify Email",
+        "user_data": new_user,
+    }
+    # return UserReadModel.model_validate(new_user)
+
+
+@auth_router.get("/verify/{token}", status_code=status.HTTP_200_OK)
+async def verify_email(token: str, session: AsyncSession = Depends(get_session)):
+    email = decode_safe_token(token).get("email")
+
+    user = await user_service.get_user_by_email(email, session)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "User not found"},
+        )
+
+    returnedUser = await user_service.update_user(user, {"is_verified": True}, session)
+    if returnedUser.is_verified is not True:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"message": "problem verifying email"},
+        )
+
+    return JSONResponse(content={"message": "Account verified successfully"})
 
 
 @auth_router.post(

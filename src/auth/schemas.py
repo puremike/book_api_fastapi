@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, List
 import uuid
-from pydantic import BaseModel, Field, EmailStr, ConfigDict
+from pydantic import BaseModel, Field, EmailStr, ConfigDict, NameEmail
 
 from src.books.schemas import BookRead
 from src.reviews.schemas import ReviewReadModel
@@ -28,6 +28,10 @@ class UserReadModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+# class UserReadAccountVerifyModel(UserReadModel):
+#     message: str = "Account Created Successfully. Check Email Address to Verify Email"
+
+
 class UserReadBooksModel(UserReadModel):
     book: list["BookRead"]
     reviews: list["ReviewReadModel"]
@@ -43,3 +47,7 @@ class UserLoginResponseModel(BaseModel):
     access_token: str
     refresh_token: str
     user: dict[str, Any]
+
+
+class EmailModel(BaseModel):
+    addresses: List[NameEmail]

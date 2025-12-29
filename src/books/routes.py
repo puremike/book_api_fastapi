@@ -4,7 +4,7 @@ from typing import Any, List
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # from src.books.books import books
-from src.auth.dependencies import access_bearer_token  # type: ignore
+from src.auth.dependencies import RoleChecker, access_bearer_token  # type: ignore
 from src.books.schemas import (
     BookRead,
     BookReviewsReadModel,
@@ -15,8 +15,12 @@ from src.db.main import get_session
 from src.books.service import BookService
 from src.config import api_version
 
-
-book_router = APIRouter(prefix=f"/api/{api_version}/books", tags=["books"])
+role_checker = RoleChecker(["user", "admin"])
+book_router = APIRouter(
+    prefix=f"/api/{api_version}/books",
+    tags=["books"],
+    dependencies=[Depends(role_checker)],
+)
 book_service = BookService()
 
 

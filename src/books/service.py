@@ -1,4 +1,3 @@
-from typing import Sequence
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import desc, select
@@ -8,7 +7,7 @@ from src.db.models import Book
 
 
 class BookService:
-    async def get_books(self, session: AsyncSession) -> Sequence[Book]:
+    async def get_books(self, session: AsyncSession):
         # USING RAW SQL BECAUSE OF ORDER BY AND GETTING ALL BOOKS ROWS
         statement = select(Book).order_by(desc(Book.created_at))
         result = await session.execute(statement)

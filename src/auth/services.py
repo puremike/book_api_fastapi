@@ -1,3 +1,4 @@
+from typing import Any
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -37,3 +38,13 @@ class UserService:
         await session.commit()
         await session.refresh(new_user)
         return new_user
+
+    async def update_user(
+        self, user: User, user_data: dict[str, Any], session: AsyncSession
+    ) -> User:
+        for key, value in user_data.items():
+            setattr(user, key, value)
+
+        await session.commit()
+        await session.refresh(user)
+        return user

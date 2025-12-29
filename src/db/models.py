@@ -10,7 +10,7 @@ class User(SQLModel, table=True):
         sa_column=Column(pg.UUID, primary_key=True, nullable=False, default=uuid.uuid4)
     )
     username: str
-    email: str
+    email: str = Field(unique=True, index=True)
     first_name: str
     last_name: str
     role: str = Field(

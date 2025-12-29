@@ -14,5 +14,5 @@ def register_middlewares(app: FastAPI):
 
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=[""],
+        allowed_hosts=["127.0.0.1", "localhost"],
     )

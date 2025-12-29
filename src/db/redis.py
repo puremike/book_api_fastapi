@@ -24,5 +24,4 @@ async def add_jti_to_blocklist(jti: str) -> None:
 
 
 async def is_jti_in_blocklist(jti: str) -> bool:
-    result = await token_blocklist.get(name=jti)  # type: ignore
-    return result is not None
+    return await token_blocklist.get(name=jti) is not None  # type: ignore
