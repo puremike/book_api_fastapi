@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.dependencies import (
@@ -9,9 +9,13 @@ from src.auth.dependencies import (
     get_current_user,
     refresh_bearer_token,
 )
+
+# from src.celery_tasks import send_email_task
 from src.db.models import User
 from src.auth.schemas import (
     EmailModel,
+    EmailVerificationModel,
+    ResetPasswordModel,
     UserCreateModel,
     UserLoginModel,
     UserLoginResponseModel,
@@ -61,13 +65,24 @@ async def send_email(emails: EmailModel):
     "/signup", response_model=dict[str, Any], status_code=status.HTTP_201_CREATED
 )
 async def create_user(
-    user_data: UserCreateModel, session: AsyncSession = Depends(get_session)
+    user_data: UserCreateModel,
+    bg_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     user_exist = await user_service.user_exists(user_data.email, session)
     if user_exist:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"message": "User already exists"},
+        )
+
+    current_user_by_username = await user_service.get_user_by_username(
+        user_data.username, session
+    )
+    if current_user_by_username is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"message": "Username already taken"},
         )
 
     new_user = await user_service.create_user(user_data, session)
@@ -80,6 +95,7 @@ async def create_user(
     token = create_safe_token({"email": user_data.email})
 
     link = f"http://{Config.DOMAIN}/api/{api_version}/auth/verify/{token}"
+    subject = "Verify Email Address"
     html_message = f"""
         <h1>Verify your email</h1>
         <p>Please click this <a href="{link}">link<a/> to verify email</p>
@@ -87,11 +103,17 @@ async def create_user(
 
     message = create_message(
         recipients=[user_data.email],  # type: ignore
-        subject="Verify Email Address",
+        subject=subject,
         body=html_message,
     )
 
-    await mail.send_message(message)
+    # await mail.send_message(message) - before adding as a background task
+
+    ## Add mail.send_message to background tasks if needed
+    bg_tasks.add_task(mail.send_message, message)
+
+    # Use Celery task to send email asynchronously
+    # send_email_task([user_data.email], subject, html_message)
 
     return {
         "message": "Account Created Successfully! Check Email Address to Verify Email",
@@ -101,7 +123,7 @@ async def create_user(
 
 
 @auth_router.get("/verify/{token}", status_code=status.HTTP_200_OK)
-async def verify_email(token: str, session: AsyncSession = Depends(get_session)):
+async def verify_account(token: str, session: AsyncSession = Depends(get_session)):
     email = decode_safe_token(token).get("email")
 
     user = await user_service.get_user_by_email(email, session)
@@ -115,7 +137,7 @@ async def verify_email(token: str, session: AsyncSession = Depends(get_session))
     if returnedUser.is_verified is not True:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={"message": "problem verifying email"},
+            detail={"message": "problem verifying account"},
         )
 
     return JSONResponse(content={"message": "Account verified successfully"})
@@ -213,3 +235,60 @@ async def me_user(
     _: bool = Depends(RoleChecker(["user"])),
 ) -> UserReadBooksModel:
     return UserReadBooksModel.model_validate(user)
+
+
+@auth_router.post("/password_reset_request", status_code=status.HTTP_200_OK)
+async def password_reset_request(
+    email_verification: EmailVerificationModel,
+    session: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    user = await user_service.get_user_by_email(email_verification.email, session)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "User not found"},
+        )
+
+    token = create_safe_token({"email": email_verification.email})
+
+    link = f"http://{Config.DOMAIN}/api/{api_version}/auth/reset_password/{token}"
+    html_message = f"""
+        <h1>Reset Your Password</h1>
+        <p>Please click this <a href="{link}">link<a/> to verify email</p>
+    """
+
+    message = create_message(
+        recipients=[email_verification.email],  # type: ignore
+        subject="Reset Your Password",
+        body=html_message,
+    )
+
+    await mail.send_message(message)
+
+    return JSONResponse(content={"message": "Password reset email sent successfully"})
+
+
+@auth_router.post("/reset_password/{token}", status_code=status.HTTP_200_OK)
+async def reset_password(
+    reset_password: ResetPasswordModel,
+    token: str,
+    session: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    email = decode_safe_token(token).get("email")
+
+    if reset_password.password != reset_password.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"message": "Passwords do not match"},
+        )
+
+    user = await user_service.get_user_by_email(email, session)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "User not found"},
+        )
+
+    new_password = reset_password.password
+    await user_service.reset_password(user, new_password, session)
+    return JSONResponse(content={"message": "Password reset successful"})

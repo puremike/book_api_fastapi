@@ -51,3 +51,12 @@ class UserLoginResponseModel(BaseModel):
 
 class EmailModel(BaseModel):
     addresses: List[NameEmail]
+
+
+class ResetPasswordModel(BaseModel):
+    password: str = Field(min_length=6)
+    confirm_password: str = Field(min_length=6)
+
+
+class EmailVerificationModel(BaseModel):
+    email: EmailStr = Field(max_length=40)

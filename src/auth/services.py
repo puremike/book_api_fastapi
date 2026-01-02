@@ -15,6 +15,13 @@ class UserService:
         result = await session.execute(statement)
         return result.scalars().first()
 
+    async def get_user_by_username(
+        self, user_username: str, session: AsyncSession
+    ) -> User | None:
+        statement = select(User).where(User.username == user_username)
+        result = await session.execute(statement)
+        return result.scalars().first()
+
     async def user_exists(self, email: str, session: AsyncSession) -> bool:
         user = await self.get_user_by_email(email, session)
         return True if user is not None else False  # type: ignore
@@ -45,6 +52,14 @@ class UserService:
         for key, value in user_data.items():
             setattr(user, key, value)
 
+        await session.commit()
+        await session.refresh(user)
+        return user
+
+    async def reset_password(
+        self, user: User, new_password: str, session: AsyncSession
+    ) -> User:
+        user.password_hash = generate_hash_passwd(new_password)
         await session.commit()
         await session.refresh(user)
         return user

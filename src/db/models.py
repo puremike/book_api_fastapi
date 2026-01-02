@@ -1,4 +1,4 @@
-from sqlmodel import DateTime, Relationship, SQLModel, Field, Column  # type: ignore
+from sqlmodel import DateTime, Relationship, SQLModel, Field, Column, String  # type: ignore
 import sqlalchemy.dialects.postgresql as pg
 import uuid
 from datetime import datetime, timezone, date
@@ -9,8 +9,12 @@ class User(SQLModel, table=True):
     id: uuid.UUID = Field(
         sa_column=Column(pg.UUID, primary_key=True, nullable=False, default=uuid.uuid4)
     )
-    username: str
-    email: str = Field(unique=True, index=True)
+    username: str = Field(
+        sa_column=Column(String, unique=True, index=True, nullable=False)
+    )
+    email: str = Field(
+        sa_column=Column(String, unique=True, index=True, nullable=False)
+    )
     first_name: str
     last_name: str
     role: str = Field(

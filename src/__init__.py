@@ -22,6 +22,7 @@ app = FastAPI(
     description="A REST API for a book review web service",
     version=version,
     lifespan=life_span,
+    doc_url=f"/api/{version}/docs",
 )
 
 register_middlewares(app)

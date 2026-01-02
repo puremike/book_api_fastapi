@@ -3,7 +3,7 @@ from redis.asyncio.client import Redis
 from src.config import Config
 
 token_blocklist: Redis = aioredis.from_url(  # type: ignore
-    f"redis://{Config.REDIS_HOST}:{Config.REDIS_PORT}/{Config.REDIS_DB}",
+    Config.REDIS_URL,
 )
 
 # OLD WAY OF CONNECTING TO REDIS

@@ -10,9 +10,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int
     REFRESH_TOKEN_EXPIRE_DAYS: int
-    REDIS_HOST: str
-    REDIS_PORT: int
-    REDIS_DB: int
+    REDIS_URL: str
     MAIL_USERNAME: str
     MAIL_PASSWORD: SecretStr
     MAIL_SERVER: str
@@ -25,3 +23,8 @@ class Settings(BaseSettings):
 
 
 Config = Settings()  # type: ignore
+
+## Celery configuration
+broker_url = Config.REDIS_URL
+result_backend = Config.REDIS_URL
+broker_connection_retry_on_startup = True
